@@ -1,0 +1,81 @@
+{
+  "name": "cabinet-perle",
+  "version": "1.0.0",
+  "description": "Medical Cabinet Management System - Cabinet LA PERLE",
+  "main": "main.js",
+  "author": "Your Name",
+  "license": "ISC",
+  "scripts": {
+    "dev": "cross-env NODE_ENV=development concurrently \"npm run backend:start\" \"npm run electron:dev\"",
+    "backend:start": "cd backend && npm run start",
+    "frontend:dev": "cd frontend && npm start",
+    "build-frontend": "cd frontend && npm run build",
+    "build-backend": "cd backend && npm install --production",
+    "build": "npm run build-frontend && npm run build-backend && electron-builder",
+    "electron:dev": "cross-env NODE_ENV=development electron .",
+    "start": "cross-env NODE_ENV=production electron ."
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "cross-env": "^10.0.0",
+    "electron": "^25.3.1",
+    "electron-builder": "^26.0.12",
+    "electron-is-dev": "^3.0.1",
+    "electron-reload": "^2.0.0-alpha.1",
+    "nodemon": "^3.1.10",
+    "rimraf": "^6.0.1",
+    "wait-on": "^8.0.4"
+  },
+  "dependencies": {
+    "electron-log": "^5.1.0",
+    "electron-updater": "^6.3.9"
+  },
+"build": {
+  "appId": "com.cabinetmedical.app",
+  "productName": "Cabinet-LA-PERLE",
+  "directories": {
+    "buildResources": "assets",
+    "output": "dist"
+  },
+  "win": {
+      "icon": "build/logo.ico",
+          "target": "nsis"
+
+    },
+  "files": [
+    "main.js",
+    "frontend/build/**/*",
+    "backend/**/*",
+    "package.json",
+    "node_modules/**/*"
+  ],
+  "extraResources": [
+  {
+    "from": "backend/node_modules",
+    "to": "backend/node_modules",
+    "filter": ["**/*"]   
+  },
+  {
+    "from": "backend",
+    "to": "backend",
+    "filter": ["**/*"]   
+  }
+]
+,
+  "asarUnpack": [
+    "backend/**/*"
+  ],
+  
+  "mac": {
+    "target": "dmg"
+  },
+  "linux": {
+    "target": "AppImage"
+  }
+}
+,
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=8.0.0"
+  }
+}

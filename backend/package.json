@@ -1,0 +1,65 @@
+
+  {"name": "backend",
+  "version": "1.0.0",
+  "description": "Backend API for Cabinet LA PERLE - Medical Cabinet Management System",
+  "main": "app.js",
+  "author": "Your Name",
+  "license": "ISC",
+  "keywords": ["medical", "cabinet", "healthcare", "management", "API"],
+"scripts": {
+  "dev": "nodemon app.js --backend",
+  "start": "node app.js --backend",
+  "test": "jest",
+  "lint": "eslint ."
+}
+
+
+,
+  "dependencies": {
+"express": "^4.18.2",
+    "cors": "^2.8.5",
+    "pg": "^8.16.3",
+    "helmet": "^8.0.0",
+    "express-rate-limit": "^7.4.1",
+    "express-validator": "^7.2.0",
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.2",
+    "dotenv": "^16.4.7",
+    "morgan": "^1.10.0",
+    "compression": "^1.7.5",
+    "multer": "^1.4.5-lts.1",
+    "date-fns": "^4.1.0",
+    "winston": "^3.17.0",
+    "joi": "^17.13.3",
+    "node-cron": "^3.0.3",
+    "express-async-errors": "^3.1.1",
+    "uuid": "^11.0.3"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10",
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0",
+    "eslint": "^8.57.0",
+    "eslint-config-node": "^4.1.0",
+    "apidoc": "^1.2.0",
+    "snyk": "^1.1293.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=8.0.0"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "collectCoverageFrom": [
+      "**/*.js",
+      "!node_modules/**",
+      "!coverage/**",
+      "!docs/**"
+    ],
+    "coverageReporters": ["text", "lcov", "html"],
+    "testMatch": [
+      "**/__tests__/**/*.js",
+      "**/?(*.)+(spec|test).js"
+    ]
+  }
+}

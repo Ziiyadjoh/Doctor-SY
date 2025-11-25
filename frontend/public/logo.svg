@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2368" height="1065" viewBox="0 0 2368 1065">
+  <defs>
+    <style>
+      .cls-1 {
+        font-size: 72px;
+        font-family: Anastasia;
+      }
+
+      .cls-1, .cls-2, .cls-3 {
+        fill: #735a44;
+      }
+
+      .cls-2, .cls-3 {
+        font-size: 60px;
+      }
+
+      .cls-2 {
+        font-family: "Modern No. 20";
+      }
+
+      .cls-3 {
+        font-family: "Bradley Hand ITC";
+      }
+    </style>
+  </defs>
+  <text id="CLINIQUE_MEDICO_ESTHETIQUE" data-name="CLINIQUE MEDICO ESTHETIQUE" class="cls-1" transform="translate(103.717 886.847) scale(2.237)">CLINIQUE MEDICO ESTHETIQUE</text>
+  <text id="la_perle" data-name="la perle" class="cls-2" transform="translate(-12.315 555.075) scale(12.826)">la perle</text>
+  <text id="by_mb" data-name="by mb" class="cls-3" transform="translate(1963.039 772.43) scale(2.237)">by mb</text>
+</svg>
