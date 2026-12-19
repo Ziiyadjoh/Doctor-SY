@@ -1,18 +1,18 @@
 {
   "name": "cabinet-perle",
   "version": "1.0.0",
-  "description": "Medical Cabinet Management System - Cabinet LA PERLE",
+  "description": "Medical Cabinet Management System - Cabinet Doctor Sy",
   "main": "main.js",
   "author": "Your Name",
   "license": "ISC",
   "scripts": {
-    "dev": "cross-env NODE_ENV=development concurrently \"npm run backend:start\" \"npm run electron:dev\"",
+    "dev": "cross-env NODE_ENV=development concurrently -k \"npm run backend:start\" \"npm run frontend:dev\" \"wait-on http://127.0.0.1:5000/health http://localhost:3000 && npm run electron:dev\"",
     "backend:start": "cd backend && npm run start",
     "frontend:dev": "cd frontend && npm start",
     "build-frontend": "cd frontend && npm run build",
     "build-backend": "cd backend && npm install --production",
     "build": "npm run build-frontend && npm run build-backend && electron-builder",
-    "electron:dev": "cross-env NODE_ENV=development electron .",
+    "electron:dev": "cross-env NODE_ENV=development SKIP_BACKEND_FORK=1 electron .",
     "start": "cross-env NODE_ENV=production electron ."
   },
   "devDependencies": {
@@ -32,13 +32,13 @@
   },
 "build": {
   "appId": "com.cabinetmedical.app",
-  "productName": "Cabinet-LA-PERLE",
+  "productName": "Doctor Sy",
   "directories": {
     "buildResources": "assets",
     "output": "dist"
   },
   "win": {
-      "icon": "build/logo.ico",
+      "icon": "assets/logo.ico",
           "target": "nsis"
 
     },
@@ -46,6 +46,10 @@
     "main.js",
     "frontend/build/**/*",
     "backend/**/*",
+    "!backend/.env",
+    "!backend/.env.*",
+    "!backend/**/.env",
+    "!backend/**/.env.*",
     "package.json",
     "node_modules/**/*"
   ],
@@ -53,12 +57,12 @@
   {
     "from": "backend/node_modules",
     "to": "backend/node_modules",
-    "filter": ["**/*"]   
+    "filter": ["**/*", "!**/.env", "!**/.env.*"]
   },
   {
     "from": "backend",
     "to": "backend",
-    "filter": ["**/*"]   
+    "filter": ["**/*", "!**/.env", "!**/.env.*"]
   }
 ]
 ,

@@ -1,7 +1,5 @@
-import React, { useState } from "react";
-import axios from "axios";
-
-const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || "http://localhost:5000";
+import React, { useRef, useState } from "react";
+import api from "../api";
 
 const FormulePatient = ({ onSubmit, onBack }) => {
   const [formData, setFormData] = useState({
@@ -13,7 +11,9 @@ const FormulePatient = ({ onSubmit, onBack }) => {
   });
 
   const [submitting, setSubmitting] = useState(false);
-  const [successMessage, setSuccessMessage] = useState(""); // <-- state for confirmation
+  const [successMessage, setSuccessMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const submitLock = useRef(false);
 
   // Update state on input change
   const handleChange = (e) => {
@@ -22,33 +22,27 @@ const FormulePatient = ({ onSubmit, onBack }) => {
   };
 
   // Handle form submit
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (submitting) return;
-
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (submitLock.current) return;
+    submitLock.current = true;
     setSubmitting(true);
+    setErrorMessage("");
     try {
-      await axios.post(`${API_BASE_URL}/addToWaitingQeue`, formData);
-
-      // notify parent
+      await api.post("/addToWaitingQeue", formData);
       if (onSubmit) onSubmit(formData);
-
-      // Show confirmation message
-      setSuccessMessage("✅ Patient ajouté avec succès !");
-      setTimeout(() => setSuccessMessage(""), 3000); // disappear after 3 seconds
-
-      // reset form
-      setFormData({
-        nom: "",
-        prenom: "",
-        dob: "",
-        telephone: "",
-        adresse: "",
-      });
-
+      setSuccessMessage("Patient ajouté avec succès !");
+      setFormData({ nom: "", prenom: "", dob: "", telephone: "", adresse: "" });
     } catch (error) {
-      console.error(error);
-      } finally {
+      const status = error.response?.status;
+      const queueNumber = error.response?.data?.queueNumber;
+      if (status === 409) {
+        setErrorMessage("Ce patient est déjà dans la file d’attente" + (queueNumber ? " (position " + queueNumber + ")" : "") + ".");
+      } else {
+        setErrorMessage(error.response?.data?.error || "Impossible d’ajouter ce patient. Vérifiez les informations et réessayez.");
+      }
+    } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   };
@@ -59,9 +53,11 @@ const FormulePatient = ({ onSubmit, onBack }) => {
         onSubmit={handleSubmit}
         className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md relative"
       >
-        <h2 className="text-2xl font-bold mb-6 text-[#735a44]">
+        <h2 className="text-2xl font-bold mb-6 text-[#147d78]">
           Ajouter un Patient
         </h2>
+
+        {errorMessage && <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{errorMessage}</div>}
 
         {successMessage && (
           <div className="bg-green-100 text-green-800 p-2 rounded mb-4 text-center">
@@ -75,7 +71,7 @@ const FormulePatient = ({ onSubmit, onBack }) => {
             type="text"
             name="nom"
             value={formData.nom}
-            onChange={handleChange}
+            onChange={(event) => { setErrorMessage(""); handleChange(event); }}
             className="w-full border rounded px-3 py-2"
             required
           />
@@ -87,7 +83,7 @@ const FormulePatient = ({ onSubmit, onBack }) => {
             type="text"
             name="prenom"
             value={formData.prenom}
-            onChange={handleChange}
+            onChange={(event) => { setErrorMessage(""); handleChange(event); }}
             className="w-full border rounded px-3 py-2"
             required
           />
@@ -99,7 +95,7 @@ const FormulePatient = ({ onSubmit, onBack }) => {
             type="date"
             name="dob"
             value={formData.dob}
-            onChange={handleChange}
+            onChange={(event) => { setErrorMessage(""); handleChange(event); }}
             className="w-full border rounded px-3 py-2"
             required
           />
@@ -111,7 +107,7 @@ const FormulePatient = ({ onSubmit, onBack }) => {
             type="text"
             name="telephone"
             value={formData.telephone}
-            onChange={handleChange}
+            onChange={(event) => { setErrorMessage(""); handleChange(event); }}
             className="w-full border rounded px-3 py-2"
             required
           />
@@ -123,7 +119,7 @@ const FormulePatient = ({ onSubmit, onBack }) => {
             type="text"
             name="adresse"
             value={formData.adresse}
-            onChange={handleChange}
+            onChange={(event) => { setErrorMessage(""); handleChange(event); }}
             className="w-full border rounded px-3 py-2"
             required
           />
@@ -139,7 +135,7 @@ const FormulePatient = ({ onSubmit, onBack }) => {
           </button>
           <button
             type="submit"
-            className="bg-[#735a44] text-white px-6 py-2 rounded-lg shadow hover:bg-[#5a432c] font-semibold"
+            className="bg-[#147d78] text-white px-6 py-2 rounded-lg shadow hover:bg-[#0d625f] font-semibold"
             disabled={submitting}
           >
             {submitting ? "Ajout..." : "Ajouter"}

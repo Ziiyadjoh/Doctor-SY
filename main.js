@@ -1,63 +1,85 @@
 const path = require("path");
 const { app, BrowserWindow } = require("electron");
 const { fork } = require("child_process");
+const fs = require("fs");
 
 let mainWindow;
 let backendProcess;
 
+function iconPath() {
+  const packaged = path.join(process.resourcesPath || __dirname, "assets", "logo.ico");
+  const dev = path.join(__dirname, "assets", "logo.ico");
+  if (fs.existsSync(dev)) return dev;
+  if (fs.existsSync(packaged)) return packaged;
+  return undefined;
+}
+
 function runBackend() {
-  // Path to backend in dev vs packaged
+  if (!app.isPackaged && process.env.SKIP_BACKEND_FORK === "1") {
+    console.log("Skipping backend fork (already started by npm script).");
+    return;
+  }
+
   const backendDir = app.isPackaged
-    ? path.join(process.resourcesPath, "backend") // packaged: resources/backend
-    : path.join(__dirname, "backend");            // dev: project/backend
+    ? path.join(process.resourcesPath, "backend")
+    : path.join(__dirname, "backend");
 
   const backendScript = path.join(backendDir, "app.js");
 
-  // Fork backend with --backend flag
   backendProcess = fork(backendScript, ["--backend"], {
-    cwd: backendDir,       // so node_modules are found
-    stdio: "inherit"       // show logs in Electron console
+    cwd: backendDir,
+    stdio: "inherit",
   });
 
-  backendProcess.on("error", (err) => console.error("❌ Backend failed:", err));
-  backendProcess.on("exit", (code) => console.log(`❌ Backend exited with code ${code}`));
+  backendProcess.on("error", (err) => console.error("Backend failed:", err));
+  backendProcess.on("exit", (code) => console.log(`Backend exited with code ${code}`));
 }
 
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
+    title: "Doctor Sy",
     webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
+      nodeIntegration: false,
+      contextIsolation: true,
     },
-    icon: path.join(__dirname, "build", "logo.ico"), // 👈 here too
-
+    icon: iconPath(),
   });
 
-  const startURL = app.isPackaged
-    ? `file://${path.join(__dirname, "frontend", "build", "index.html")}`
-    : "http://localhost:3000";
-
-  mainWindow.loadURL(startURL);
+  if (app.isPackaged) {
+    mainWindow.loadFile(path.join(__dirname, "frontend", "build", "index.html"));
+  } else {
+    mainWindow.loadURL("http://localhost:3000");
+  }
 
   mainWindow.on("closed", () => {
     mainWindow = null;
-    if (backendProcess) backendProcess.kill();
   });
 }
 
-// Run backend + create window when Electron is ready
+function stopBackend() {
+  if (backendProcess) {
+    backendProcess.kill();
+    backendProcess = null;
+  }
+}
+
 app.on("ready", () => {
   runBackend();
   createWindow();
 });
 
 app.on("window-all-closed", () => {
-  if (backendProcess) backendProcess.kill();
+  stopBackend();
   if (process.platform !== "darwin") app.quit();
 });
 
+app.on("before-quit", stopBackend);
+
 app.on("activate", () => {
-  if (!mainWindow) createWindow();
+  if (!mainWindow) {
+    runBackend();
+    createWindow();
+  }
 });

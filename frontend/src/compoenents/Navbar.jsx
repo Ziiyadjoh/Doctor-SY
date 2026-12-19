@@ -1,6 +1,7 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-
+import React from "react";
+import { useNavigate } from "react-router-dom";
+import { useCabinet } from "../CabinetContext";
+import api from "../api";
 import {
   AppBar,
   Toolbar,
@@ -9,121 +10,119 @@ import {
   Menu,
   MenuItem,
   Box,
-  
-} from '@mui/material';
+} from "@mui/material";
 import {
   Menu as MenuIcon,
   AccountCircle,
   Home,
   Info,
-  ContactMail
-} from '@mui/icons-material';
+  ContactMail,
+  History,
+} from "@mui/icons-material";
 
-const MUINavbar = ({ onPatientsClick }) => {
+const MUINavbar = () => {
   const [anchorEl, setAnchorEl] = React.useState(null);
   const [mobileNavAnchor, setMobileNavAnchor] = React.useState(null);
   const navigate = useNavigate();
+  const { onPatientsClick, onAppointmentsClick } = useCabinet();
+  let canViewPatientHistory = false;
+  try {
+    canViewPatientHistory = ["admin", "staff"].includes(JSON.parse(localStorage.getItem("authUser") || "null")?.role);
+  } catch (_error) {
+    localStorage.removeItem("authUser");
+  }
 
-  const handleMenu = (event) => {
-    setAnchorEl(event.currentTarget);
+  const handleMenu = (event) => setAnchorEl(event.currentTarget);
+  const handleMobileNavMenu = (event) => setMobileNavAnchor(event.currentTarget);
+  const handleMobileNavClose = () => setMobileNavAnchor(null);
+  const handleLogout = async () => {
+    try { await api.post("/auth/logout"); } catch (_error) { /* Clear the local session even when offline. */ }
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("authUser");
+    navigate("/");
   };
-  const handleMobileNavMenu = (event) => {
-    setMobileNavAnchor(event.currentTarget);
-  };
-  const handleMobileNavClose = () => {
-    setMobileNavAnchor(null);
-  };
-    const handleLogout = () => {
-    navigate('/')  };
+  const handleClose = () => setAnchorEl(null);
 
-  const handleClose = () => {
-    setAnchorEl(null);
+  const goPatients = () => {
+    handleMobileNavClose();
+    if (typeof onPatientsClick === "function") onPatientsClick();
+  };
+
+  const goAppointments = () => {
+    handleMobileNavClose();
+    if (typeof onAppointmentsClick === "function") onAppointmentsClick();
+  };
+
+  const goPatientHistory = () => {
+    handleMobileNavClose();
+    navigate("/history");
+  };
+
+  const goHome = () => {
+    handleMobileNavClose();
+    try {
+      const user = JSON.parse(localStorage.getItem("authUser") || "null");
+      if (user?.role === "admin") return navigate("/home1");
+      if (user?.role === "staff") return navigate("/home2");
+    } catch (_error) {
+      localStorage.removeItem("authUser");
+    }
+    navigate("/");
   };
 
   return (
-    <AppBar position="static" sx={{ background: '#a88e77cc', boxShadow: 'none', minHeight: 80 }}>
+    <AppBar position="static" sx={{ background: "#ffffff", boxShadow: "none", minHeight: 80 }}>
       <Toolbar sx={{ minHeight: 120 }}>
-        <Box sx={{ flexGrow: 1, display: 'flex', alignItems: 'center' }}>   
-      <img src={process.env.PUBLIC_URL + "/logo2.png"} alt="Logo" style={{ height: 60, width: 200, objectFit: "contain" }} />
+        <Box sx={{ flexGrow: 1, display: "flex", alignItems: "center" }}>
+          <img
+            src={process.env.PUBLIC_URL + "/logo-header.svg"}
+            alt="Doctor Sy — Cabinet médical"
+            style={{ height: 56, width: 235, maxWidth: "42vw", objectFit: "contain" }}
+          />
         </Box>
-        {/* Mobile Navigation */}
-        <Box sx={{ display: { xs: 'flex', md: 'none' } }}>
-          <IconButton
-            size="large"
-            edge="start"
-            color="inherit"
-            aria-label="menu"
-            onClick={handleMobileNavMenu}
-          >
+        <Box sx={{ display: { xs: "flex", md: "none" } }}>
+          <IconButton size="large" edge="start" color="inherit" aria-label="menu" onClick={handleMobileNavMenu}>
             <MenuIcon />
           </IconButton>
           <Menu
             anchorEl={mobileNavAnchor}
             open={Boolean(mobileNavAnchor)}
             onClose={handleMobileNavClose}
-            anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
-            transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+            anchorOrigin={{ vertical: "top", horizontal: "left" }}
+            transformOrigin={{ vertical: "top", horizontal: "left" }}
           >
-           <MenuItem 
-  onClick={() => { 
-    handleMobileNavClose(); 
-    if (typeof window.onPatientsClick === 'function') window.onPatientsClick(); 
-  }}
-  sx={{ color: '#735a44' }} // brown color
->
-  <Home sx={{ mr: 1, color: '#735a44' }} /> Dashboard
-</MenuItem>
-
-<MenuItem 
-  onClick={() => { 
-    handleMobileNavClose(); 
-    if (typeof window.onPatientsClick === 'function') window.onPatientsClick(); 
-  }}
-  sx={{ color: '#735a44' }}
->
-  <Info sx={{ mr: 1, color: '#735a44' }} /> Patients
-</MenuItem>
-
-<MenuItem 
-  onClick={() => { 
-    handleMobileNavClose(); 
-    if (typeof window.onAppointmentsClick === 'function') window.onAppointmentsClick(); 
-  }}
-  sx={{ color: '#735a44' }}
->
-  <ContactMail sx={{ mr: 1, color: '#735a44' }} /> Appointments
-</MenuItem>
-
+            <MenuItem onClick={goHome} sx={{ color: "#147d78" }}>
+              <Home sx={{ mr: 1, color: "#147d78" }} /> Dashboard
+            </MenuItem>
+            <MenuItem onClick={goPatients} sx={{ color: "#147d78" }}>
+              <Info sx={{ mr: 1, color: "#147d78" }} /> Patients
+            </MenuItem>
+            <MenuItem onClick={goAppointments} sx={{ color: "#147d78" }}>
+              <ContactMail sx={{ mr: 1, color: "#147d78" }} /> Appointments
+            </MenuItem>
+            {canViewPatientHistory && <MenuItem onClick={goPatientHistory} sx={{ color: "#147d78" }}>
+              <History sx={{ mr: 1, color: "#147d78" }} /> Patient history
+            </MenuItem>}
           </Menu>
         </Box>
-        {/* Desktop Navigation */}
-        <Box sx={{ display: { xs: 'none', md: 'flex' } }}>
-  <Button
-    startIcon={<Home sx={{ color: '#735a44' }} />}
-    sx={{ color: '#735a44' }}
-  >
-    Dashboard
-  </Button>
-
-  <Button
-    startIcon={<Info sx={{ color: '#735a44' }} />}
-    sx={{ color: '#735a44' }}
-    onClick={() => window.onPatientsClick && window.onPatientsClick()}
-  >
-    Patients
-  </Button>
-
-  <Button
-    startIcon={<ContactMail sx={{ color: '#735a44' }} />}
-    sx={{ color: '#735a44', fontWeight: 'black' }}
-    onClick={() => { if (typeof window.onAppointmentsClick === 'function') window.onAppointmentsClick(); }}
-  >
-    Appointments
-  </Button>
-</Box>
-
-
-        {/* Profile Menu */}
+        <Box sx={{ display: { xs: "none", md: "flex" } }}>
+          <Button startIcon={<Home sx={{ color: "#147d78" }} />} sx={{ color: "#147d78" }} onClick={goHome}>
+            Dashboard
+          </Button>
+          <Button startIcon={<Info sx={{ color: "#147d78" }} />} sx={{ color: "#147d78" }} onClick={goPatients}>
+            Patients
+          </Button>
+          <Button
+            startIcon={<ContactMail sx={{ color: "#147d78" }} />}
+            sx={{ color: "#147d78", fontWeight: "black" }}
+            onClick={goAppointments}
+          >
+            Appointments
+          </Button>
+          {canViewPatientHistory && <Button startIcon={<History sx={{ color: "#147d78" }} />} sx={{ color: "#147d78" }} onClick={goPatientHistory}>
+            Patient history
+          </Button>}
+        </Box>
         <div>
           <IconButton
             size="large"
@@ -138,20 +137,12 @@ const MUINavbar = ({ onPatientsClick }) => {
           <Menu
             id="menu-appbar"
             anchorEl={anchorEl}
-            anchorOrigin={{
-              vertical: 'top',
-              horizontal: 'right',
-            }}
+            anchorOrigin={{ vertical: "top", horizontal: "right" }}
             keepMounted
-            transformOrigin={{
-              vertical: 'top',
-              horizontal: 'right',
-            }}
+            transformOrigin={{ vertical: "top", horizontal: "right" }}
             open={Boolean(anchorEl)}
             onClose={handleClose}
           >
-            <MenuItem onClick={handleClose}>Profile</MenuItem>
-            <MenuItem onClick={handleClose}>Settings</MenuItem>
             <MenuItem onClick={handleLogout}>Logout</MenuItem>
           </Menu>
         </div>

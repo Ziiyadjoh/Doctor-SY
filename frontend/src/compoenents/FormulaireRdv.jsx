@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import axios from 'axios';
+import api from '../api';
+import { formatDateInputValue, parseDateOnly } from '../utils/date';
 import { IconButton } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 
@@ -15,6 +16,7 @@ const FormulaireRdv = ({ onSubmit, onBack }) => {
 
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  const todayDate = formatDateInputValue();
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -25,20 +27,14 @@ const FormulaireRdv = ({ onSubmit, onBack }) => {
     const newErrors = {};
 
     // Age validation
-    const birth = new Date(formData.date_naissance);
-    const today = new Date();
-    let age = today.getFullYear() - birth.getFullYear();
-    const m = today.getMonth() - birth.getMonth();
-    if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+    const birth = parseDateOnly(formData.date_naissance);
+    const today = parseDateOnly(todayDate);
     if (!formData.date_naissance) newErrors.date_naissance = "Date de naissance requise.";
-    else if (age < 18) newErrors.date_naissance = "L'utilisateur doit avoir au moins 18 ans.";
+    else if (!birth || birth > today) newErrors.date_naissance = "Date de naissance invalide.";
 
-    // Appointment date validation
-    const rdvDate = new Date(formData.dateRdv);
-    today.setHours(0,0,0,0);
-    rdvDate.setHours(0,0,0,0);
+    const rdvDate = parseDateOnly(formData.dateRdv);
     if (!formData.dateRdv) newErrors.dateRdv = "Date de RDV requise.";
-    else if (rdvDate <= today) newErrors.dateRdv = "La date du rendez-vous doit être postérieure à aujourd'hui.";
+    else if (!rdvDate || formData.dateRdv < todayDate) newErrors.dateRdv = "La date du rendez-vous ne peut pas être dans le passé.";
 
     return newErrors;
   };
@@ -54,7 +50,7 @@ const FormulaireRdv = ({ onSubmit, onBack }) => {
 
     setSubmitting(true);
     try {
-      await axios.post('http://localhost:5000/appointments', {
+      await api.post('/appointments', {
         nom: formData.nom,
         prenom: formData.prenom,
         telephone: formData.telephone,
@@ -78,8 +74,7 @@ const FormulaireRdv = ({ onSubmit, onBack }) => {
       });
       setErrors({});
     } catch (err) {
-      console.error(err);
-      setErrors({ submit: "Erreur lors de l'ajout du rendez-vous." });
+      setErrors({ submit: err.response?.data?.error || "Erreur lors de l'ajout du rendez-vous." });
     } finally {
       setSubmitting(false);
     }
@@ -101,41 +96,41 @@ const FormulaireRdv = ({ onSubmit, onBack }) => {
           </IconButton>
         )}
 
-        <h2 className="text-2xl font-bold text-[#735a44] mb-2">Formulaire de RDV</h2>
+        <h2 className="text-2xl font-bold text-[#147d78] mb-2">Formulaire de RDV</h2>
 
         {/* Nom */}
-        <label className="font-semibold text-[#735a44]">Nom</label>
+        <label className="font-semibold text-[#147d78]">Nom</label>
         <input name="nom" value={formData.nom} onChange={handleChange} className="p-1 rounded border" required />
         {errors.nom && <p className="text-red-500 text-sm">{errors.nom}</p>}
 
         {/* Prénom */}
-        <label className="font-semibold text-[#735a44]">Prénom</label>
+        <label className="font-semibold text-[#147d78]">Prénom</label>
         <input name="prenom" value={formData.prenom} onChange={handleChange} className="p-1 rounded border" required />
         {errors.prenom && <p className="text-red-500 text-sm">{errors.prenom}</p>}
 
         {/* Date de naissance */}
-        <label className="font-semibold text-[#735a44]">Date de naissance</label>
+        <label className="font-semibold text-[#147d78]">Date de naissance</label>
         <input type="date" name="date_naissance" value={formData.date_naissance} onChange={handleChange} className="p-1 rounded border" required />
         {errors.date_naissance && <p className="text-red-500 text-sm">{errors.date_naissance}</p>}
 
         {/* Téléphone */}
-        <label className="font-semibold text-[#735a44]">Téléphone</label>
+        <label className="font-semibold text-[#147d78]">Téléphone</label>
         <input name="telephone" value={formData.telephone} onChange={handleChange} className="p-1 rounded border" required />
         {errors.telephone && <p className="text-red-500 text-sm">{errors.telephone}</p>}
 
         {/* Prestation */}
-        <label className="font-semibold text-[#735a44]">Service</label>
+        <label className="font-semibold text-[#147d78]">Service</label>
         <input name="prestation" value={formData.prestation} onChange={handleChange} className="p-1 rounded border" required />
         {errors.prestation && <p className="text-red-500 text-sm">{errors.prestation}</p>}
 
         {/* Date de RDV */}
-        <label className="font-semibold text-[#735a44]">Date de RDV</label>
-        <input type="date" name="dateRdv" value={formData.dateRdv} onChange={handleChange} className="p-1 rounded border" required />
+        <label className="font-semibold text-[#147d78]">Date de RDV</label>
+        <input type="date" name="dateRdv" value={formData.dateRdv} min={todayDate} onChange={handleChange} className="p-1 rounded border" required />
         {errors.dateRdv && <p className="text-red-500 text-sm">{errors.dateRdv}</p>}
 
-        {errors.submit && <p className="text-red-500 font-semibold">{errors.submit}</p>}
+        {errors.submit && <p role="alert" className="text-red-500 font-semibold">{errors.submit}</p>}
 
-        <button type="submit" disabled={submitting} className="bg-[#735a44] text-white py-2 rounded hover:bg-[#5a432c]">
+        <button type="submit" disabled={submitting} className="bg-[#147d78] text-white py-2 rounded hover:bg-[#0d625f]">
           {submitting ? 'En cours...' : 'Valider'}
         </button>
       </form>

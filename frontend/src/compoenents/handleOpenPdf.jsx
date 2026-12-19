@@ -1,19 +1,11 @@
 import jsPDF from "jspdf";
 import "jspdf-autotable";
+import { calculateAge } from "../utils/date";
 
 const handleOpenPdf = (consultation) => {
   try {
     const doc = new jsPDF();
     
-    const calculateAge = (dob) => {
-      if (!dob) return "";
-      const birthDate = new Date(dob);
-      const today = new Date();
-      let age = today.getFullYear() - birthDate.getFullYear();
-      const monthDiff = today.getMonth() - birthDate.getMonth();
-      if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) age--;
-      return age;
-    };
 
     // ========================
     // HEADER
@@ -29,7 +21,7 @@ const handleOpenPdf = (consultation) => {
 
     // Cabinet (à droite)
     doc.setFont("helvetica", "bold");
-    doc.text("LA PERLE  Babahessen", 190, 15, { align: "right" });
+    doc.text("DOCTOR SY  Babahessen", 190, 15, { align: "right" });
     doc.setFont("helvetica", "normal");
     doc.text("Centre Beauty", 190, 22, { align: "right" });
     doc.text("12 Rue de la Santé, Babahassen ALger", 190, 29, { align: "right" });

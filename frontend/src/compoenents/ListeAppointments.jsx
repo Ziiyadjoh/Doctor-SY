@@ -1,23 +1,41 @@
-import React, { useEffect, useState } from 'react';
-import axios from 'axios';
-import { IconButton, Button } from '@mui/material';
-import DeleteIcon from '@mui/icons-material/Delete';
-import CloseIcon from '@mui/icons-material/Close';
-import ConfirmWindow from './ConfirmWindow'; // <-- reusable dialog
-import FormulaireRdv from './FormulaireRdv';
+import React, { useCallback, useEffect, useState } from "react";
+import { IconButton, Button } from "@mui/material";
+import DeleteIcon from "@mui/icons-material/Delete";
+import CloseIcon from "@mui/icons-material/Close";
+import ConfirmWindow from "./ConfirmWindow";
+import FormulaireRdv from "./FormulaireRdv";
+import api from "../api";
+import { formatDateInputValue, formatDateOnly } from "../utils/date";
 
-const ListeAppointments = ({ onAdd, onClose }) => {
+const ListeAppointments = ({ onClose }) => {
+  const [view, setView] = useState("upcoming");
   const [appointments, setAppointments] = useState([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
-    const [showFormRdv, setShowFormRdv] = React.useState(false);
-      const [rdvFormKey, setRdvFormKey] = React.useState(0);
+  const [showFormRdv, setShowFormRdv] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [appointmentsLoading, setAppointmentsLoading] = useState(true);
+  const [updatingAppointmentId, setUpdatingAppointmentId] = useState(null);
+  const [cancellingAppointment, setCancellingAppointment] = useState(false);
+
+  const fetchAppointments = useCallback(async () => {
+    setAppointmentsLoading(true);
+    setErrorMessage("");
+    try {
+      const res = view === "archive"
+        ? await api.get("/appointments/archive")
+        : await api.get("/allappointments");
+      setAppointments(res.data);
+    } catch (err) {
+      setErrorMessage(err.response?.data?.error || "Could not load appointments.");
+    } finally {
+      setAppointmentsLoading(false);
+    }
+  }, [view]);
 
   useEffect(() => {
-    axios.get('http://localhost:5000/allappointments')
-      .then(res => setAppointments(res.data))
-      .catch(err => console.error(err));
-  }, []);
+    fetchAppointments();
+  }, [fetchAppointments]);
 
   const openConfirm = (id) => {
     setSelectedId(id);
@@ -30,78 +48,138 @@ const ListeAppointments = ({ onAdd, onClose }) => {
   };
 
   const handleConfirm = async () => {
-    if (!selectedId) return;
+    if (!selectedId || cancellingAppointment) return;
+    setCancellingAppointment(true);
     try {
-      await axios.delete(`http://localhost:5000/deleteappointments/${selectedId}`);
-      setAppointments(prev => prev.filter(app => app.appointment_id !== selectedId));
+      await api.delete(`/deleteappointments/${selectedId}`);
+      setAppointments((prev) => prev.filter((app) => app.appointment_id !== selectedId));
     } catch (err) {
       console.error(err);
+      setErrorMessage(err.response?.data?.error || "Could not cancel this appointment.");
     } finally {
+      setCancellingAppointment(false);
       handleCancel();
     }
   };
-    const handleCloseRdvForm = () => {
-    setShowFormRdv(false);
-    setRdvFormKey(prev => prev + 1); // Force fresh form
-  };
-   const handleFormRdvSubmit = (data) => {
-    // Add appointment logic here if needed
-    
-    // Reset form after successful submission
-    setTimeout(() => {
-      setRdvFormKey(prev => prev + 1);
-    }, 500);
-  };
-   const handleAddAppointment = () => {
-    // resetAllForms(); // Reset before opening new form
-    setShowFormRdv(true);
+
+  const handleStatusChange = async (appointmentId, status) => {
+    if (updatingAppointmentId !== null) return;
+    setErrorMessage("");
+    setUpdatingAppointmentId(appointmentId);
+    try {
+      await api.put(`/appointments/${appointmentId}/status`, { status });
+      if (status === "cancelled" && view !== "archive") {
+        setAppointments((prev) => prev.filter((app) => app.appointment_id !== appointmentId));
+      } else {
+        setAppointments((prev) => prev.map((app) => app.appointment_id === appointmentId ? { ...app, status } : app));
+      }
+    } catch (err) {
+      setErrorMessage(err.response?.data?.error || "Could not update appointment status.");
+    } finally {
+      setUpdatingAppointmentId(null);
+    }
   };
 
+  const nextStatuses = {
+    pending: ["confirmed", "no_show", "cancelled"],
+    confirmed: ["waiting", "no_show", "cancelled"],
+    waiting: ["completed", "no_show", "cancelled"],
+    completed: [],
+    no_show: [],
+    cancelled: [],
+  };
+  const statusLabels = {
+    pending: "En attente",
+    confirmed: "Confirmé",
+    waiting: "Présent",
+    completed: "Terminé",
+    no_show: "Absent / non présenté",
+    cancelled: "Annulé",
+  };
+  const renderStatus = (app) => (nextStatuses[app.status] || []).length > 0 ? (
+    <select
+      aria-label={`Status for ${app.nom} ${app.prenom}`}
+      value={app.status}
+      disabled={updatingAppointmentId === app.appointment_id}
+      onChange={(event) => handleStatusChange(app.appointment_id, event.target.value)}
+    >
+      <option value={app.status}>{statusLabels[app.status] || app.status}</option>
+      {(nextStatuses[app.status] || []).map((status) => <option key={status} value={status}>{statusLabels[status] || status}</option>)}
+    </select>
+  ) : <span>{statusLabels[app.status] || app.status}</span>;
+  const today = formatDateInputValue();
+  const visibleAppointments = view === "archive"
+    ? appointments
+    : appointments.filter((app) => app.appointment_date >= today);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-auto px-2">
-      <div className="bg-white/90 rounded-2xl shadow-2xl p-4 sm:p-8 w-full max-w-4xl" style={{ position: 'fixed', top: '80px', left: '50%', transform: 'translateX(-50%)', maxHeight: '80vh', overflowY: 'auto' }}>
-        <IconButton aria-label="close" onClick={onClose} sx={{ position: 'absolute', top: 0, right: 10 }}>
+      <div
+        className="bg-white/90 rounded-2xl shadow-2xl p-4 sm:p-8 w-full max-w-4xl"
+        style={{
+          position: "fixed",
+          top: "80px",
+          left: "50%",
+          transform: "translateX(-50%)",
+          maxHeight: "80vh",
+          overflowY: "auto",
+        }}
+      >
+        <IconButton aria-label="close" onClick={onClose} sx={{ position: "absolute", top: 0, right: 10 }}>
           <CloseIcon />
         </IconButton>
 
         <div className="flex items-center justify-between mb-8">
-          <h2 className="text-3xl font-bold text-[#735a44]">Liste des Appointments</h2>
-          <Button variant="contained" sx={{ backgroundColor: '#735a44', '&:hover': { backgroundColor: '#5a432c' } }} onClick={handleAddAppointment}>
+          <div>
+            <h2 className="text-3xl font-bold text-[#147d78]">{view === "archive" ? "Archive des rendez-vous" : "Liste des rendez-vous"}</h2>
+            <div className="flex gap-2 mt-3">
+              <button type="button" aria-pressed={view === "upcoming"} onClick={() => setView("upcoming")} className="px-3 py-1 rounded border">À venir</button>
+              <button type="button" aria-pressed={view === "archive"} onClick={() => setView("archive")} className="px-3 py-1 rounded border">Archive</button>
+            </div>
+          </div>
+          {view === "upcoming" && <Button
+            variant="contained"
+            sx={{ backgroundColor: "#147d78", "&:hover": { backgroundColor: "#0d625f" } }}
+            onClick={() => setShowFormRdv(true)}
+          >
             Ajouter un Appointment
-          </Button>
+          </Button>}
         </div>
 
-        <ul>
-          {appointments.map(app => (
-            <li key={app.appointment_id} className="grid grid-cols-6 gap-2 py-2 border-b items-center">
+        {errorMessage && <p role="alert" className="text-red-600">{errorMessage}</p>}
+        {appointmentsLoading && <p role="status">Loading appointments…</p>}
+        <ul aria-label={view === "archive" ? "Archived appointments" : "Upcoming appointments"}>
+          {!appointmentsLoading && visibleAppointments.length === 0 && !errorMessage && <li>{view === "archive" ? "Aucun rendez-vous archivé." : "No upcoming appointments."}</li>}
+          {!appointmentsLoading && visibleAppointments.map((app) => (
+            <li key={app.appointment_id} className="grid grid-cols-7 gap-2 py-2 border-b items-center">
               <span>{app.nom}</span>
               <span>{app.prenom}</span>
               <span>{app.motif}</span>
-              <span>{app.appointment_date ? new Date(app.appointment_date).toLocaleDateString() : ''}</span>
+              <span>{formatDateOnly(app.appointment_date)}</span>
               <span>{app.telephone}</span>
-              <IconButton color="error" onClick={() => openConfirm(app.appointment_id)}>
-                <DeleteIcon />
-              </IconButton>
+              {renderStatus(app)}
+              {view === "upcoming" && nextStatuses[app.status]?.includes("cancelled") && <IconButton aria-label="Cancel appointment" color="error" onClick={() => openConfirm(app.appointment_id)}><DeleteIcon /></IconButton>}
             </li>
           ))}
         </ul>
 
         <ConfirmWindow
           open={confirmOpen}
-          title="Supprimer le rendez-vous ?"
-          content="Êtes-vous sûr de vouloir supprimer ce rendez-vous définitivement ?"
+          title="Annuler le rendez-vous ?"
+          content="Êtes-vous sûr de vouloir annuler ce rendez-vous ? Son historique sera conservé."
           onCancel={handleCancel}
           onConfirm={handleConfirm}
         />
       </div>
       {showFormRdv && (
-          <FormulaireRdv 
-            key={rdvFormKey} // Force fresh form
-            onSubmit={handleFormRdvSubmit} 
-            onBack={handleCloseRdvForm} 
-          />
-        )}
+        <FormulaireRdv
+          onSubmit={async () => {
+            await fetchAppointments();
+            setShowFormRdv(false);
+          }}
+          onBack={() => setShowFormRdv(false)}
+        />
+      )}
     </div>
   );
 };

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="110" viewBox="0 0 460 110" role="img" aria-labelledby="title">
+  <title id="title">Doctor Sy — Cabinet médical</title>
+  <rect x="8" y="8" width="94" height="94" rx="28" fill="#147d78"/>
+  <circle cx="55" cy="55" r="31" fill="#ffffff" fill-opacity=".14"/>
+  <path d="M48 34h14v14h14v14H62v14H48V62H34V48h14z" fill="#ffffff"/>
+  <text x="124" y="58" font-family="Arial, Helvetica, sans-serif" font-size="43" font-weight="700" letter-spacing="-.8" fill="#18343c">Doctor <tspan fill="#147d78">Sy</tspan></text>
+  <text x="127" y="84" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="600" letter-spacing="3.2" fill="#60777d">CABINET MÉDICAL</text>
+</svg>

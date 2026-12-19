@@ -1,45 +1,46 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { 
   Box, Typography, Button, IconButton, TextField,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper,
   Modal, Dialog, DialogTitle, DialogContent, DialogActions
 } from "@mui/material";
-import DeleteIcon from "@mui/icons-material/Delete";
-import VisibilityIcon from "@mui/icons-material/Visibility";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import axios from "axios";
 import ConsultationForm from "./ConsultationForm";
 import handleOpenPdf from "./handleOpenPdf";
-const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || "http://localhost:5000/api";
+import api from "../api";
+import { calculateAge } from "../utils/date";
+import { CircleCheck, Eye, Plus, Trash2, WalletCards } from "lucide-react";
 
-const ConsultationPage = ({ onPatientFinish }) => {
+const createPaymentRequestKey = () => {
+  if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16);
+    return (char === "x" ? random : (random & 0x3) | 0x8).toString(16);
+  });
+};
+
+const ConsultationPage = ({ onPatientFinish, patientId: patientIdProp }) => {
   const [consultations, setConsultations] = useState([]);
   const [openForm, setOpenForm] = useState(false);
   const [openConfirm, setOpenConfirm] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
   const [versement, setVersement] = useState("");
-  const { id: patientId } = useParams();
+  const [paymentError, setPaymentError] = useState("");
+  const [paymentSubmitting, setPaymentSubmitting] = useState(false);
+  const paymentRequestKey = useRef(null);
+  const { id: patientIdFromRoute } = useParams();
+  const patientId = patientIdProp || patientIdFromRoute;
   const navigate = useNavigate();
 
-  // Total price of consultations
-  const totalPrice = consultations.reduce((sum, c) => sum + (c.price || 0), 0);
+  const totalPrice = Number(consultations[0]?.balance_due_total || 0);
 
-  const calculateAge = (dob) => {
-    if (!dob) return "";
-    const birthDate = new Date(dob);
-    const today = new Date();
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const monthDiff = today.getMonth() - birthDate.getMonth();
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) age--;
-    return age;
-  };
 
   // Fetch consultations
   useEffect(() => {
     const fetchConsultations = async () => {
       try {
-        const res = await axios.get(`${API_BASE_URL}/consultations/patient/${patientId}`);
+        const res = await api.get(`/consultations/patient/${patientId}`);
         setConsultations(res.data);
       } catch (err) {
         console.error("Error fetching consultations:", err);
@@ -51,6 +52,7 @@ const ConsultationPage = ({ onPatientFinish }) => {
   // Delete consultation
   const handleOpenConfirm = (id) => {
     setDeleteId(id);
+    setDeleteError("");
     setOpenConfirm(true);
   };
   const handleCloseConfirm = () => {
@@ -59,40 +61,54 @@ const ConsultationPage = ({ onPatientFinish }) => {
   };
   const handleConfirmDelete = async () => {
     try {
-      await axios.delete(`${API_BASE_URL}/consultations/${deleteId}`);
+      await api.delete(`/consultations/${deleteId}`);
       setConsultations(prev => prev.filter(c => c.consultation_id !== deleteId));
       handleCloseConfirm();
     } catch (err) {
       console.error("Error deleting consultation:", err);
+      setDeleteError(err.response?.data?.error || "Could not archive this consultation.");
     }
   };
 
   // Add consultation
-  const handleAdd = (newConsultation) => {
-    setConsultations(prev => [...prev, newConsultation]);
+  const handleAdd = async () => {
+    try {
+      const res = await api.get(`/consultations/patient/${patientId}`);
+      setConsultations(res.data);
+    } catch (err) {
+      console.error("Error refreshing consultations:", err);
+    }
   };
 
   // Add versement
   const handleAddVersement = async () => {
-    const amount = parseFloat(versement);
-    if (!isNaN(amount) && amount > 0) {
-      try {
-        // Add to payment table
-        await axios.post(`${API_BASE_URL}/patients/${patientId}/versement`, { amount });
-        setVersement("");
-        // Refresh consultations to update total price
-        const res = await axios.get(`${API_BASE_URL}/consultations/patient/${patientId}`);
-        setConsultations(res.data);
-      } catch (err) {
-        console.error("Error adding versement:", err);
-      }
+    if (paymentSubmitting) return;
+    const amount = versement.trim();
+    if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
+      setPaymentError("Enter a positive payment amount with at most two decimal places.");
+      return;
+    }
+
+    setPaymentSubmitting(true);
+    setPaymentError("");
+    paymentRequestKey.current ||= createPaymentRequestKey();
+    try {
+      await api.post(`/patients/${patientId}/versement`, { amount, idempotencyKey: paymentRequestKey.current });
+      paymentRequestKey.current = null;
+      setVersement("");
+      const res = await api.get(`/consultations/patient/${patientId}`);
+      setConsultations(res.data);
+    } catch (err) {
+      setPaymentError(err.response?.data?.error || "Could not record payment. Please retry.");
+    } finally {
+      setPaymentSubmitting(false);
     }
   };
 
   // Finish patient
   const handleFinish = async () => {
     try {
-      await axios.put(`${API_BASE_URL}/patients/${patientId}/finish`);
+      await api.put(`/patients/${patientId}/finish`);
       console.log("Patient finished!");
       if (onPatientFinish) onPatientFinish(patientId); // Notify parent to remove from waiting queue
       navigate(-1); // Optionally navigate back to waiting list
@@ -102,128 +118,73 @@ const ConsultationPage = ({ onPatientFinish }) => {
   };
 
   return (
-    <Box className="p-6 space-y-6">
-      {/* Top row: Total Price left, Versement input, Finish right */}
-      <Box className="flex justify-between mb-4 items-center gap-2">
-        {/* Total Price button */}
-        <Button
-          variant="contained"
-          startIcon={<CheckCircleIcon />}
-          sx={{ backgroundColor: "#735a44", "&:hover": { backgroundColor: "#5a432c" }, color: "white" }}
-        >
-          {totalPrice} DA
-        </Button>
+    <Box className="consultation-page">
+      <div className="consultation-heading">
+        <div>
+          <span className="doctor-eyebrow">MEDICAL HISTORY</span>
+          <Typography component="h2">
+            {consultations.length > 0 ? consultations[0].patient_nom + " " + consultations[0].patient_prenom : "Consultation history"}
+          </Typography>
+          <p>{consultations.length} {consultations.length === 1 ? "consultation" : "consultations"} recorded for this patient.</p>
+        </div>
+        <div className="consultation-summary">
+          <span className="consultation-summary-icon"><WalletCards size={17} /></span>
+          <span><small>BALANCE DUE</small><strong>{Number(totalPrice).toLocaleString()} DA</strong></span>
+        </div>
+      </div>
 
-        {/* Versement input + button */}
-        <Box className="flex gap-2">
-          <TextField
-            type="number"
-            value={versement}
-            onChange={(e) => setVersement(e.target.value)}
-            size="small"
-            label="Ajouter Versement"
-          />
-          <Button
-            variant="contained"
-            sx={{ backgroundColor: "#735a44", "&:hover": { backgroundColor: "#5a432c" }, color: "white" }}
-            onClick={handleAddVersement}
-          >
-            Add
-          </Button>
-        </Box>
+      <div className="consultation-toolbar">
+        <div className="consultation-payment-form">
+          <TextField type="number" value={versement} onChange={(event) => { setVersement(event.target.value); setPaymentError(""); }} size="small" label="Add a payment" inputProps={{ min: 0.01, max: totalPrice, step: 0.01 }} disabled={paymentSubmitting || totalPrice <= 0} />
+          <Button variant="contained" startIcon={<Plus size={16} />} onClick={handleAddVersement} disabled={paymentSubmitting || totalPrice <= 0}>{paymentSubmitting ? "Recording…" : "Add payment"}</Button>
+        </div>
+        {paymentError && <p role="alert" className="text-red-600">{paymentError}</p>}
+        <Button variant="outlined" className="consultation-finish-button" startIcon={<CircleCheck size={17} />} onClick={handleFinish}>Finish patient</Button>
+      </div>
 
-        {/* Finish button */}
-        <Button
-          variant="contained"
-          sx={{ backgroundColor: "#735a44", "&:hover": { backgroundColor: "#5a432c" }, color: "white" }}
-          onClick={handleFinish}
-        >
-          Finish
-        </Button>
-      </Box>
-
-      {/* Patient name */}
-      <Typography variant="h3" className="text-[#735a44] mb-6 font-bold">
-        {consultations.length > 0 
-          ? `${consultations[0].patient_nom} ${consultations[0].patient_prenom}`
-          : "Consultations"}
-      </Typography>
-
-      {/* Consultations table */}
-      <TableContainer component={Paper} className="shadow-md">
-       <Table>
- 
- <TableHead sx={{ backgroundColor: 'white', borderBottom: '2px solid #735a44' }}>
-  <TableRow>
-    <TableCell sx={{ fontWeight: 'bold', fontSize: '25px', color: '#735a44' }}>Date</TableCell>
-    <TableCell sx={{ fontWeight: 'bold', fontSize: '25px', color: '#735a44' }}>Nom</TableCell>
-    <TableCell sx={{ fontWeight: 'bold', fontSize: '25px', color: '#735a44' }}>Prénom</TableCell>
-    <TableCell sx={{ fontWeight: 'bold', fontSize: '25px', color: '#735a44' }}>Age</TableCell>
-    <TableCell sx={{ fontWeight: 'bold', fontSize: '25px', color: '#735a44' }}>Description</TableCell>
-    <TableCell sx={{ fontWeight: 'bold', fontSize: '25px', color: '#735a44' }}>Treatment</TableCell>
-    <TableCell sx={{ fontWeight: 'bold', fontSize: '25px', color: '#735a44' }}>Price</TableCell>
-    <TableCell sx={{ fontWeight: 'bold', fontSize: '25px', color: '#735a44' }}>Actions</TableCell>
-  </TableRow>
-</TableHead>
-
-
-
+      <TableContainer component={Paper} className="consultation-table-container">
+        <Table className="consultation-table">
+          <TableHead>
+            <TableRow>
+              <TableCell>Date</TableCell><TableCell>Patient</TableCell><TableCell>Age</TableCell><TableCell>Description</TableCell><TableCell>Treatment</TableCell><TableCell>Price</TableCell><TableCell>Actions</TableCell>
+            </TableRow>
+          </TableHead>
           <TableBody>
-            {consultations.length > 0 ? consultations.map(c => (
-              <TableRow key={c.consultation_id} hover>
-                <TableCell>{new Date(c.consultation_date).toLocaleDateString()}</TableCell>
-                <TableCell>{c.patient_nom}</TableCell>
-                <TableCell>{c.patient_prenom}</TableCell>
-                <TableCell>{calculateAge(c.patient_dob)}</TableCell>
-                <TableCell>{c.diagnosis}</TableCell>
-                <TableCell>{c.treatment}</TableCell>
-                <TableCell>{c.price} DA</TableCell>
-                <TableCell className="flex gap-2">
-                  <IconButton sx={{ color: "#735a44" }}
-                    onClick={() => handleOpenPdf(c)}  
-                  >
-                    <VisibilityIcon />
-                  </IconButton>
-                  <IconButton sx={{ color: "#ff4d4f" }} onClick={() => handleOpenConfirm(c.consultation_id)}>
-                    <DeleteIcon />
-                  </IconButton>
+            {consultations.length > 0 ? consultations.map((consultation) => (
+              <TableRow key={consultation.consultation_id} hover>
+                <TableCell>{new Date(consultation.consultation_date).toLocaleDateString()}</TableCell>
+                <TableCell>{consultation.patient_nom} {consultation.patient_prenom}</TableCell>
+                <TableCell>{calculateAge(consultation.patient_dob)}</TableCell>
+                <TableCell>{consultation.diagnosis || "—"}</TableCell>
+                <TableCell>{consultation.treatment || "—"}</TableCell>
+                <TableCell><strong>{Number(consultation.price || 0).toLocaleString()} DA</strong></TableCell>
+                <TableCell>
+                  <IconButton aria-label="View consultation" sx={{ color: "#147d78" }} onClick={() => handleOpenPdf(consultation)}><Eye size={17} /></IconButton>
+                  <IconButton aria-label="Delete consultation" sx={{ color: "#a24e55" }} onClick={() => handleOpenConfirm(consultation.consultation_id)}><Trash2 size={17} /></IconButton>
                 </TableCell>
               </TableRow>
             )) : (
-              <TableRow>
-                <TableCell colSpan={8} className="text-center py-4">No consultations available.</TableCell>
-              </TableRow>
+              <TableRow><TableCell colSpan={7} className="consultation-empty-cell">No consultations available yet.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>
       </TableContainer>
 
-      {/* Add consultation button */}
-      <Button
-        variant="contained"
-        sx={{ mt: 3, backgroundColor: "#735a44", "&:hover": { backgroundColor: "#5a432c" }, color: "white" }}
-        onClick={() => setOpenForm(true)}
-      >
-        Add Consultation
-      </Button>
+      <Button className="consultation-add-button" variant="contained" startIcon={<Plus size={17} />} onClick={() => setOpenForm(true)}>Add consultation</Button>
 
-      {/* Add consultation modal */}
       <Modal open={openForm} onClose={() => setOpenForm(false)}>
-        <Box className="p-6 bg-white shadow-lg rounded-lg"
-          sx={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", width: "90%", maxWidth: 500 }}
-        >
+        <Box className="p-6 bg-white shadow-lg rounded-lg" sx={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", width: "90%", maxWidth: 500 }}>
           <ConsultationForm patientId={patientId} onClose={() => setOpenForm(false)} onAdd={handleAdd} />
         </Box>
       </Modal>
 
-      {/* Delete confirmation */}
       <Dialog open={openConfirm} onClose={handleCloseConfirm}>
-        <DialogTitle>Confirm Deletion</DialogTitle>
-        <DialogContent>Are you sure you want to delete this consultation?</DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseConfirm}>Cancel</Button>
-          <Button onClick={handleConfirmDelete} color="error">Delete</Button>
-        </DialogActions>
+        <DialogTitle>Archive consultation?</DialogTitle>
+        <DialogContent>
+          Only consultations with no outstanding balance can be archived. The clinical record will be retained.
+          {deleteError && <p role="alert" className="text-red-600">{deleteError}</p>}
+        </DialogContent>
+        <DialogActions><Button onClick={handleCloseConfirm}>Cancel</Button><Button onClick={handleConfirmDelete} color="error">Archive</Button></DialogActions>
       </Dialog>
     </Box>
   );

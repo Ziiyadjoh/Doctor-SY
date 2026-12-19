@@ -1,7 +1,7 @@
 
   {"name": "backend",
   "version": "1.0.0",
-  "description": "Backend API for Cabinet LA PERLE - Medical Cabinet Management System",
+  "description": "Backend API for Cabinet Doctor Sy - Medical Cabinet Management System",
   "main": "app.js",
   "author": "Your Name",
   "license": "ISC",
@@ -41,8 +41,7 @@
     "supertest": "^7.0.0",
     "eslint": "^8.57.0",
     "eslint-config-node": "^4.1.0",
-    "apidoc": "^1.2.0",
-    "snyk": "^1.1293.0"
+    "apidoc": "^1.2.0"
   },
   "engines": {
     "node": ">=18.0.0",

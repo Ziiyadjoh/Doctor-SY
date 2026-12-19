@@ -1,26 +1,22 @@
 import React, { useEffect, useState } from "react";
-import axios from "axios";
-import Card from "./Card";
+import { useNavigate } from "react-router-dom";
+import { ArrowRight, CalendarDays, Cake, MapPin, Phone, RefreshCw, Search, Trash2, UsersRound } from "lucide-react";
 import ListePatients from "./ListePatients";
 import ListeAppointments from "./ListeAppointments";
-import { useNavigate } from "react-router-dom";
-
-const API_BASE_URL =
-  process.env.REACT_APP_API_BASE_URL || "http://localhost:5000";
+import api from "../api";
+import { formatDateInputValue, formatDateOnly } from "../utils/date";
+import { useCabinet } from "../CabinetContext";
 
 const InterfaceDoc = () => {
   const navigate = useNavigate();
   const [waitingPatientsCount, setWaitingPatientsCount] = useState(0);
-  const [todayAppointments, setTodayAppointments] = useState(0);
+  const [scheduledAppointments, setScheduledAppointments] = useState(0);
+  const [appointmentsError, setAppointmentsError] = useState("");
   const [showAppointments, setShowAppointments] = useState(false);
   const [showPatients, setShowPatients] = useState(false);
   const [patientsWithConsultations, setPatientsWithConsultations] = useState([]);
-
-  // NEW: search state
   const [searchQuery, setSearchQuery] = useState("");
-
-  // NEW: selected consultation modal state
-  const [selectedConsultation, setSelectedConsultation] = useState(null);
+  const { registerHandlers } = useCabinet();
 
   useEffect(() => {
     fetchWaitingPatients();
@@ -28,9 +24,17 @@ const InterfaceDoc = () => {
     fetchPatientsWithConsultations();
   }, []);
 
+  useEffect(() => {
+    registerHandlers({
+      onPatientsClick: () => setShowPatients(true),
+      onAppointmentsClick: () => setShowAppointments(true),
+    });
+    return () => registerHandlers({ onPatientsClick: null, onAppointmentsClick: null });
+  }, [registerHandlers]);
+
   const fetchWaitingPatients = async () => {
     try {
-      const res = await axios.get(`${API_BASE_URL}/AllWaitingPatients`);
+      const res = await api.get("/AllWaitingPatients");
       setWaitingPatientsCount(res.data.length || 0);
     } catch (err) {
       console.error("Error fetching waiting patients:", err);
@@ -39,202 +43,114 @@ const InterfaceDoc = () => {
 
   const fetchTodayAppointments = async () => {
     try {
-      const res = await axios.get(`${API_BASE_URL}/allappointments`);
-      setTodayAppointments(res.data.length || 0);
+      const res = await api.get("/allappointments");
+      const today = formatDateInputValue();
+      setScheduledAppointments(res.data.filter((appointment) =>
+        appointment.appointment_date >= today && ["pending", "confirmed", "waiting"].includes(appointment.status)
+      ).length);
+      setAppointmentsError("");
     } catch (err) {
+      setAppointmentsError(err.response?.data?.error || "Could not load appointments.");
       console.error("Error fetching appointments:", err);
     }
   };
 
   const fetchPatientsWithConsultations = async () => {
     try {
-      const res = await axios.get(`${API_BASE_URL}/patientsWithConsultations`);
+      const res = await api.get("/patientsWithConsultations");
       setPatientsWithConsultations(res.data || []);
     } catch (err) {
       console.error("Error fetching patients with consultations:", err);
     }
   };
 
-  // ✅ delete patient
   const handleDeletePatient = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this patient?")) return;
-
+    if (!window.confirm("Archive this patient record? Their medical and payment history will be retained.")) return;
     try {
-      await axios.delete(`${API_BASE_URL}/patients/${id}`);
-      setPatientsWithConsultations((prev) =>
-        prev.filter((p) => p.patient_id !== id)
-      );
+      await api.delete("/patients/" + id);
+      setPatientsWithConsultations((prev) => prev.filter((patient) => String(patient.patient_id) !== String(id)));
     } catch (err) {
       console.error("Error deleting patient:", err);
     }
   };
 
-  // ✅ filter patients by search
-  const filteredPatients = patientsWithConsultations.filter((p) => {
-    const fullName = `${p.nom} ${p.prenom}`.toLowerCase();
-    return (
-      fullName.includes(searchQuery.toLowerCase()) ||
-      (p.telephone && p.telephone.includes(searchQuery))
-    );
+  const filteredPatients = patientsWithConsultations.filter((patient) => {
+    const query = searchQuery.toLowerCase().trim();
+    const fullName = (patient.nom || "") + " " + (patient.prenom || "");
+    return fullName.toLowerCase().includes(query) || (patient.telephone && patient.telephone.includes(query));
   });
 
   return (
-    <>
-      <div className="p-10 space-y-8">
-        <h2 className="text-3xl font-bold text-[#735a44] mb-6">
-          Doctor Dashboard
-        </h2>
+    <div className="doctor-dashboard">
+      <div className="doctor-dashboard-inner">
+        <header className="doctor-dashboard-header">
+          <div>
+            <span className="doctor-eyebrow">CABINET DOCTOR SY · ESPACE MÉDECIN</span>
+            <h1>Doctor dashboard</h1>
+            <p>A clear view of today’s patients and appointments.</p>
+          </div>
+          <button className="doctor-header-action" type="button" onClick={() => setShowAppointments(true)}>
+            <CalendarDays size={17} /> View appointments <ArrowRight size={16} />
+          </button>
+        </header>
 
-        {/* 🔹 Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <Card
-            title="Waiting Patients"
-            description="Patients waiting to be seen"
-            count={waitingPatientsCount}
-            color="text-[#735a44]"
-            buttonText="View Patients"
-            onButtonClick={() => setShowPatients(true)}
-          />
-          <Card
-            title=" Appointments"
-            description="Scheduled appointments today"
-            count={todayAppointments}
-            color="text-[#623910]"
-            buttonText="View Appointments"
-            onButtonClick={() => setShowAppointments(true)}
-          />
-        </div>
+        <section className="doctor-metric-grid" aria-label="Clinic overview">
+          <article className="doctor-metric-card">
+            <div className="doctor-metric-top">
+              <span className="doctor-metric-icon doctor-icon-patients"><UsersRound size={20} /></span>
+              <span className="doctor-metric-label">WAITING ROOM</span>
+            </div>
+            <div className="doctor-metric-value">{waitingPatientsCount}</div>
+            <div className="doctor-metric-bottom"><span>Patients waiting to be seen</span><button type="button" onClick={() => setShowPatients(true)}>Open list <ArrowRight size={15} /></button></div>
+          </article>
+          <article className="doctor-metric-card">
+            <div className="doctor-metric-top">
+              <span className="doctor-metric-icon doctor-icon-appointments"><CalendarDays size={20} /></span>
+              <span className="doctor-metric-label">SCHEDULE</span>
+            </div>
+            <div className="doctor-metric-value">{scheduledAppointments}</div>
+            <div className="doctor-metric-bottom"><span>Scheduled appointments</span><button type="button" onClick={() => setShowAppointments(true)}>Open schedule <ArrowRight size={15} /></button></div>
+            {appointmentsError && <p role="alert" className="text-red-600">{appointmentsError}</p>}
+          </article>
+        </section>
 
-        {/* 🔹 Patients with consultations */}
-        <div className="mt-10">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-2xl font-semibold text-[#735a44]">
-              Patients with Consultations
-            </h3>
-
-            <div className="flex items-center space-x-3">
-              {/* Search box */}
-              <input
-                type="text"
-                placeholder="Search patient..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#735a44]"
-              />
-              <button
-                onClick={fetchPatientsWithConsultations}
-                className="text-[#735a44] hover:text-[#4b3621] text-xl"
-                title="Refresh"
-              >
-                🔄
-              </button>
+        <section className="doctor-patient-section" aria-labelledby="doctor-patients-title">
+          <div className="doctor-section-heading">
+            <div><span className="doctor-eyebrow">PATIENT RECORDS</span><h2 id="doctor-patients-title">Patients with consultations</h2><p>Open a patient record to view their consultation history.</p></div>
+            <div className="doctor-patient-tools">
+              <label className="doctor-search"><Search size={17} aria-hidden="true" /><input type="search" placeholder="Search by name or phone" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} aria-label="Search patients by name or phone" /></label>
+              <button className="doctor-refresh-button" type="button" onClick={fetchPatientsWithConsultations} aria-label="Refresh patient list" title="Refresh"><RefreshCw size={17} /></button>
             </div>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {filteredPatients.map((item) => (
-              <div
-                key={item.patient_id}
-                onClick={() => navigate(`/patient/${item.patient_id}`)}
-                className="relative cursor-pointer p-4 border rounded-lg shadow bg-white hover:bg-gray-100 transition"
-              >
-                {/* 🔹 Delete button (stop propagation to avoid navigation) */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDeletePatient(item.patient_id);
-                  }}
-                  className="absolute top-2 right-2 text-red-500 hover:text-red-700 font-bold text-lg"
-                  title="Delete Patient"
-                >
-                  🗑
-                </button>
-
-                <div className="font-medium text-lg text-[#623910]">
-                  {item.nom} {item.prenom}
-                </div>
-                <div className="text-gray-600 mb-2">{item.telephone}</div>
-
-                {/* Patient infos only */}
-                <div className="text-sm text-gray-700">
-                  <p>
-                    <span className="font-semibold">Date de naissance:</span>{" "}
-                    {item.dob || "—"}
-                  </p>
-                  <p>
-                    <span className="font-semibold">Adresse:</span>{" "}
-                    {item.address || "—"}
-                  </p>
-                </div>
-              </div>
-            ))}
-            {filteredPatients.length === 0 && (
-              <p className="text-gray-500">No patients found.</p>
-            )}
-          </div>
-        </div>
+          {filteredPatients.length > 0 ? (
+            <div className="doctor-patient-grid">
+              {filteredPatients.map((patient) => {
+                const fullName = ((patient.nom || "") + " " + (patient.prenom || "")).trim();
+                const initials = fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+                return (
+                  <article className="doctor-patient-card" key={patient.patient_id}>
+                    <button className="doctor-patient-main" type="button" onClick={() => navigate("/patient/" + patient.patient_id)}>
+                      <span className="doctor-patient-avatar">{initials || <UsersRound size={19} />}</span>
+                      <span className="doctor-patient-info"><strong>{fullName || "Patient"}</strong><span className="doctor-patient-phone"><Phone size={14} /> {patient.telephone || "Phone not provided"}</span></span>
+                      <span className="doctor-open-record" aria-label="Open patient record"><ArrowRight size={17} /></span>
+                    </button>
+                    <div className="doctor-patient-details">
+                      <span><Cake size={14} /> {patient.dob ? formatDateOnly(patient.dob) : "Date of birth not provided"}</span>
+                      <span><MapPin size={14} /> {patient.address || "Address not provided"}</span>
+                    </div>
+                    <button className="doctor-delete-button" type="button" onClick={() => handleDeletePatient(patient.patient_id)} aria-label={"Delete " + fullName} title="Delete patient"><Trash2 size={16} /></button>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="doctor-empty-state"><span className="doctor-empty-icon"><UsersRound size={22} /></span><strong>{searchQuery ? "No matching patients" : "No patient records yet"}</strong><span>{searchQuery ? "Try another name or phone number." : "Patients with consultations will appear here."}</span></div>
+          )}
+        </section>
       </div>
-
-      {/* 🔹 Modals */}
-      {showPatients && (
-        <ListePatients
-          onClose={() => setShowPatients(false)}
-          onUpdateCount={(count) => setWaitingPatientsCount(count)}
-          showViewButton={true}
-        />
-      )}
-      {showAppointments && (
-        <ListeAppointments onClose={() => setShowAppointments(false)} />
-      )}
-
-      {/* 🔹 Consultation Detail Modal */}
-      {selectedConsultation && (
-        <div className="fixed inset-0 bg-black bg-opacity-40 flex justify-center items-center z-50">
-          <div className="bg-white p-6 rounded-xl shadow-xl w-[500px]">
-            <h3 className="text-xl font-bold text-[#623910] mb-4">
-              Consultation Details
-            </h3>
-            <p>
-              <span className="font-semibold">Patient:</span>{" "}
-              {selectedConsultation.nom} {selectedConsultation.prenom}
-            </p>
-            <p>
-              <span className="font-semibold">Phone:</span>{" "}
-              {selectedConsultation.telephone}
-            </p>
-            <p>
-              <span className="font-semibold">Diagnosis:</span>{" "}
-              {selectedConsultation.diagnosis || "—"}
-            </p>
-            <p>
-              <span className="font-semibold">Treatment:</span>{" "}
-              {selectedConsultation.treatment || "—"}
-            </p>
-            <p>
-              <span className="font-semibold">Price:</span>{" "}
-              {selectedConsultation.price
-                ? `${selectedConsultation.price} DA`
-                : "—"}
-            </p>
-            <p>
-              <span className="font-semibold">Date:</span>{" "}
-              {new Date(
-                selectedConsultation.consultation_date
-              ).toLocaleDateString()}
-            </p>
-
-            <div className="mt-6 flex justify-end">
-              <button
-                onClick={() => setSelectedConsultation(null)}
-                className="px-4 py-2 bg-[#735a44] text-white rounded-lg hover:bg-[#5a4433]"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+      {showPatients && <ListePatients onClose={() => setShowPatients(false)} onUpdateCount={setWaitingPatientsCount} showViewButton />}
+      {showAppointments && <ListeAppointments onClose={() => setShowAppointments(false)} />}
+    </div>
   );
 };
 
